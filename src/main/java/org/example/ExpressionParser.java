@@ -2,27 +2,15 @@ package org.example;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.IntStream;
 
 public class ExpressionParser {
 
     public int calculate(String expression) {
-
         validate(expression);
-
         expression = evaluateParentheses(expression);
-
-        var elements = expression.split("\\s+");
-
-        var numbers = new ArrayList<Integer>();
-        var operators = new ArrayList<String>();
-
-        try {
-            numbers.add(Integer.parseInt(elements[0]));
-            parseExpression(elements, numbers, operators);
-        } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("Invalid number in expression");
-        }
-        return applyAdditionAndSubtraction(numbers, operators);
+        expression = evaluateMultiplicationAndDivision(expression);
+        return evaluateAdditionAndSubtraction(expression);
     }
 
     private void validate(String expression) {
@@ -30,12 +18,11 @@ public class ExpressionParser {
             throw new IllegalArgumentException("Expression is empty");
         }
         validateParentheses(expression);
-
         validateExpression(expression);
     }
 
     private void validateParentheses(String expression) {
-        int count = 0;
+        var count = 0;
         for (var c : expression.toCharArray()) {
             if (c == '(') {
                 count++;
@@ -60,13 +47,10 @@ public class ExpressionParser {
 
     private String evaluateParentheses(String expression) {
         while (expression.contains("(")) {
-
             var closingIndex = expression.indexOf(')');
             var openingIndex = expression.lastIndexOf('(', closingIndex);
-
             var inner = expression.substring(openingIndex + 1, closingIndex).trim();
             var result = calculate(inner);
-
             expression = replaceWithResult(expression, openingIndex, closingIndex, result);
         }
         return expression;
@@ -79,21 +63,38 @@ public class ExpressionParser {
         return newExpression.trim().replaceAll(" +", " ");
     }
 
-    private void parseExpression(String[] elements, List<Integer> numbers, List<String> operators) {
+    private String evaluateMultiplicationAndDivision(String expression) {
+        var elements = new ArrayList<>(List.of(expression.split("\\s+")));
+        while (true) {
+            var index = IntStream.iterate(1, i -> i < elements.size(), i -> i + 2)
+                    .filter(i -> elements.get(i).equals("*") || elements.get(i).equals("/"))
+                    .findFirst()
+                    .orElse(-1);
+            if (index == -1) {
+                break;
+            }
+            var left = Integer.parseInt(elements.get(index - 1));
+            var operator = elements.get(index);
+            var right = Integer.parseInt(elements.get(index + 1));
+            var result = evaluate(left, operator, right);
+            elements.subList(index - 1, index + 2).clear();
+            elements.add(index - 1, String.valueOf(result));
+        }
+        return String.join(" ", elements);
+    }
+
+    private int evaluateAdditionAndSubtraction(String expression) {
+        var elements = expression.split("\\s+");
+        var result = Integer.parseInt(elements[0]);
         for (var i = 1; i < elements.length; i += 2) {
             var operator = elements[i];
             var right = Integer.parseInt(elements[i + 1]);
-
             validateOperator(operator);
-
-            if (isMultiplicationOrDivision(operator)) {
-                applyMultiplicationOrDivision(numbers, operator, right);
-            } else {
-                numbers.add(right);
-                operators.add(operator);
-            }
+            result = evaluate(result, operator, right);
         }
+        return result;
     }
+
 
     private void validateOperator(String operator) {
         if (!operator.equals("+") && !operator.equals("-") && !operator.equals("*") && !operator.equals("/")) {
@@ -101,31 +102,10 @@ public class ExpressionParser {
         }
     }
 
-    private boolean isMultiplicationOrDivision(String operator) {
-        return operator.equals("*") || operator.equals("/");
-    }
-
-    private void applyMultiplicationOrDivision(List<Integer> numbers, String operator, int right) {
-        var left = numbers.removeLast();
-        var result = evaluate(left, operator, right);
-        numbers.add(result);
-    }
-
-    private int applyAdditionAndSubtraction(List<Integer> numbers, List<String> operators) {
-        var result = numbers.getFirst();
-        for (var i = 0; i < operators.size(); i++) {
-            var operator = operators.get(i);
-            var right = numbers.get(i + 1);
-            result = evaluate(result, operator, right);
-        }
-        return result;
-    }
-
     private int evaluate(int left, String operator, int right) {
         if (operator.equals("/") && right == 0) {
             throw new ArithmeticException("Cannot divide by zero");
         }
-
         return switch (operator) {
             case "+" -> left + right;
             case "-" -> left - right;
